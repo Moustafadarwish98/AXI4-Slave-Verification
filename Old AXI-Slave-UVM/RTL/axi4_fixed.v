@@ -104,6 +104,11 @@ module axi4_fixed #(
   localparam R_IDLE = 3'd0, R_ADDR = 3'd1, R_WAIT = 3'd2, R_DATA = 3'd3;
   // end
 
+  // REVIEW (bug 5): read and write FSMs share ONE memory port with no arbitration.
+  // Fix: a write beat has priority; the read waits in R_ADDR while the port is busy.
+  wire write_uses_mem = (write_state == W_DATA) && WVALID && WREADY &&
+                        write_addr_valid_reg && !write_boundary_cross_reg;
+
   // Registered memory read data for timing
   reg [DATA_WIDTH-1:0] mem_rdata_reg;
 

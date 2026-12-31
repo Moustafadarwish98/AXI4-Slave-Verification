@@ -1,0 +1,138 @@
+QuestaSim-64 vcover 10.7c Coverage Utility 2018.08 Aug 18 2018
+Start time: 02:00:45 on Dec 31,2026
+vcover report -details -instance /axi_top/dut/mem_inst -codeAll cov.ucdb 
+Coverage Report by instance with details
+
+=================================================================================
+=== Instance: /axi_top/dut/mem_inst
+=== Design Unit: work.axi4_memory
+=================================================================================
+Statement Coverage:
+    Enabled Coverage            Active      Hits    Misses % Covered
+    ----------------            ------      ----    ------ ---------
+    Stmts                            7         7         0    100.00
+
+================================Statement Details================================
+
+Statement Coverage for instance /axi_top/dut/mem_inst --
+
+    Line         Item                      Count     Source 
+    ----         ----                      -----     ------ 
+  File RTL/axi4_memory.sv
+    2                                                module axi4_memory #(
+    3                                                    parameter DATA_WIDTH = parameters_pkg::DATA_WIDTH,
+    4                                                    parameter ADDR_WIDTH = parameters_pkg::MEM_ADDR_WIDTH,
+    5                                                    parameter DEPTH = parameters_pkg::MEMORY_DEPTH
+    6                                                ) (
+    7                                                    input wire clk,
+    8                                                    input wire rst_n,
+    9                                                
+    10                                                   input  wire                  mem_en,
+    11                                                   input  wire                  mem_we,
+    12                                                   input  wire [ADDR_WIDTH-1:0] mem_addr,
+    13                                                   input  wire [DATA_WIDTH-1:0] mem_wdata,
+    14                                                   output reg  [DATA_WIDTH-1:0] mem_rdata
+    15                                               );
+    16                                               
+    17                                                 // Memory array
+    18                                                 reg [DATA_WIDTH-1:0] memory[0:DEPTH-1];
+    19                                               
+    20                                               
+    21                                                 integer j;
+    22                                               
+    23                                                 // Memory write
+    24              1                     320858       always @(posedge clk) begin
+    25                                                   if (!rst_n)  // Fixed from rst_n to !rst_n
+    26              1                       1445           mem_rdata <= 0;
+    27                                                   else if (mem_en) begin
+    28              1                     126467           if (mem_we) memory[mem_addr] <= mem_wdata;
+    29              1                      84473           else mem_rdata <= memory[mem_addr];  //Fixed from  memory[mem_addr-1] to memory[mem_addr];
+    30                                                   end
+    31                                                 end
+    32                                                 // Initialize memory
+    33                                                 initial begin
+    34              1                          2         for (j = 0; j < DEPTH; j = j + 1) memory[j] = 0;
+    34              2                       2048     
+    34              3                       2048     
+
+Branch Coverage:
+    Enabled Coverage            Active      Hits    Misses % Covered
+    ----------------            ------      ----    ------ ---------
+    Branches                         5         5         0    100.00
+
+================================Branch Details================================
+
+Branch Coverage for instance /axi_top/dut/mem_inst
+
+    Line         Item                      Count     Source 
+    ----         ----                      -----     ------ 
+  File RTL/axi4_memory.sv
+------------------------------------IF Branch------------------------------------
+    25                                    320858     Count coming in to IF
+    25              1                       1445         if (!rst_n)  // Fixed from rst_n to !rst_n
+    27              1                     210940         else if (mem_en) begin
+                                          108473     All False Count
+Branch totals: 3 hits of 3 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    28                                    210940     Count coming in to IF
+    28              1                     126467           if (mem_we) memory[mem_addr] <= mem_wdata;
+    29              1                      84473           else mem_rdata <= memory[mem_addr];  //Fixed from  memory[mem_addr-1] to memory[mem_addr];
+Branch totals: 2 hits of 2 branches = 100.00%
+
+
+Toggle Coverage:
+    Enabled Coverage            Active      Hits    Misses % Covered
+    ----------------            ------      ----    ------ ---------
+    Toggle Bins                    220       156        64     70.90
+
+================================Toggle Details================================
+
+Toggle Coverage for instance /axi_top/dut/mem_inst --
+
+                                              Node      1H->0L      0L->1H  "Coverage"
+                                              ---------------------------------------
+                                              j[0]           0           0        0.00 
+                                              j[1]           0           0        0.00 
+                                              j[2]           0           0        0.00 
+                                              j[3]           0           0        0.00 
+                                              j[4]           0           0        0.00 
+                                              j[5]           0           0        0.00 
+                                              j[6]           0           0        0.00 
+                                              j[7]           0           0        0.00 
+                                              j[8]           0           0        0.00 
+                                              j[9]           0           0        0.00 
+                                             j[10]           0           0        0.00 
+                                             j[11]           0           0        0.00 
+                                             j[12]           0           0        0.00 
+                                             j[13]           0           0        0.00 
+                                             j[14]           0           0        0.00 
+                                             j[15]           0           0        0.00 
+                                             j[16]           0           0        0.00 
+                                             j[17]           0           0        0.00 
+                                             j[18]           0           0        0.00 
+                                             j[19]           0           0        0.00 
+                                             j[20]           0           0        0.00 
+                                             j[21]           0           0        0.00 
+                                             j[22]           0           0        0.00 
+                                             j[23]           0           0        0.00 
+                                             j[24]           0           0        0.00 
+                                             j[25]           0           0        0.00 
+                                             j[26]           0           0        0.00 
+                                             j[27]           0           0        0.00 
+                                             j[28]           0           0        0.00 
+                                             j[29]           0           0        0.00 
+                                             j[30]           0           0        0.00 
+                                             j[31]           0           0        0.00 
+
+Total Node Count     =        110 
+Toggled Node Count   =         78 
+Untoggled Node Count =         32 
+
+Toggle Coverage      =      70.90% (156 of 220 bins)
+
+
+Total Coverage By Instance (filtered view): 90.30%
+
+End time: 02:00:45 on Dec 31,2026, Elapsed time: 0:00:00
+Errors: 0, Warnings: 0

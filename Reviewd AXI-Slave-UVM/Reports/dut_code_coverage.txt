@@ -1,0 +1,699 @@
+QuestaSim-64 vcover 10.7c Coverage Utility 2018.08 Aug 18 2018
+Start time: 02:00:45 on Dec 31,2026
+vcover report -details -instance /axi_top/dut -codeAll cov.ucdb 
+Coverage Report by instance with details
+
+=================================================================================
+=== Instance: /axi_top/dut
+=== Design Unit: work.axi4_fixed
+=================================================================================
+Statement Coverage:
+    Enabled Coverage            Active      Hits    Misses % Covered
+    ----------------            ------      ----    ------ ---------
+    Stmts                           89        87         2     97.75
+
+================================Statement Details================================
+
+Statement Coverage for instance /axi_top/dut --
+
+    Line         Item                      Count     Source 
+    ----         ----                      -----     ------ 
+  File RTL/axi4_fixed.v
+    19                                               module axi4_fixed #(
+    20                                                   parameter DATA_WIDTH   = 32,
+    21                                                   parameter ADDR_WIDTH   = 16,
+    22                                                   parameter MEMORY_DEPTH = 1024
+    23                                               ) (
+    24                                                   input wire ACLK,
+    25                                                   input wire ARESETn,
+    26                                               
+    27                                                   // Write address channel
+    28                                                   input  wire [ADDR_WIDTH-1:0] AWADDR,
+    29                                                   input  wire [           7:0] AWLEN,
+    30                                                   input  wire [           2:0] AWSIZE,
+    31                                                   input  wire                  AWVALID,
+    32                                                   output reg                   AWREADY,
+    33                                               
+    34                                                   // Write data channel
+    35                                                   input  wire [DATA_WIDTH-1:0] WDATA,
+    36                                                   input  wire                  WVALID,
+    37                                                   input  wire                  WLAST,
+    38                                                   output reg                   WREADY,
+    39                                               
+    40                                                   // Write response channel
+    41                                                   output reg  [1:0] BRESP,
+    42                                                   output reg        BVALID,
+    43                                                   input  wire       BREADY,
+    44                                               
+    45                                                   // Read address channel
+    46                                                   input  wire [ADDR_WIDTH-1:0] ARADDR,
+    47                                                   input  wire [           7:0] ARLEN,
+    48                                                   input  wire [           2:0] ARSIZE,
+    49                                                   input  wire                  ARVALID,
+    50                                                   output reg                   ARREADY,
+    51                                               
+    52                                                   // Read data channel
+    53                                                   output reg  [DATA_WIDTH-1:0] RDATA,
+    54                                                   output reg  [           1:0] RRESP,
+    55                                                   output reg                   RVALID,
+    56                                                   output reg                   RLAST,
+    57                                                   input  wire                  RREADY
+    58                                               );
+    59                                               
+    60                                                 localparam MEM_ADDR_WIDTH = $clog2(MEMORY_DEPTH);
+    61                                                 localparam [1:0] RESP_OKAY = 2'b00, RESP_SLVERR = 2'b10;
+    62                                               
+    63                                                 // Memory port
+    64                                                 reg mem_en, mem_we;
+    65                                                 reg  [MEM_ADDR_WIDTH-1:0] mem_addr;
+    66                                                 reg  [    DATA_WIDTH-1:0] mem_wdata;
+    67                                                 wire [    DATA_WIDTH-1:0] mem_rdata;
+    68                                               
+    69                                                 // Burst tracking
+    70                                                 reg [ADDR_WIDTH-1:0] write_addr, read_addr;
+    71                                                 reg [7:0] write_burst_len, read_burst_len;
+    72                                                 reg [7:0] write_burst_cnt, read_burst_cnt;
+    73                                                 reg [2:0] write_size, read_size;
+    74              1                       1454       wire [ADDR_WIDTH-1:0] write_addr_incr = (1 << write_size);  // bytes per beat
+    75              1                       1422       wire [ADDR_WIDTH-1:0] read_addr_incr = (1 << read_size);
+    76                                               
+    77                                                 // Burst legality, captured at the address handshake
+    78                                                 reg write_addr_valid, write_boundary_cross;
+    79                                                 reg read_addr_valid, read_boundary_cross;
+    80              1                       4956       wire write_legal = write_addr_valid && !write_boundary_cross;
+    81              1                       4651       wire read_legal = read_addr_valid && !read_boundary_cross;
+    82                                               
+    83                                                 axi4_memory #(
+    84                                                     .DATA_WIDTH(DATA_WIDTH),
+    85                                                     .ADDR_WIDTH(MEM_ADDR_WIDTH),
+    86                                                     .DEPTH     (MEMORY_DEPTH)
+    87                                                 ) mem_inst (
+    88                                                     .clk      (ACLK),
+    89                                                     .rst_n    (ARESETn),
+    90                                                     .mem_en   (mem_en),
+    91                                                     .mem_we   (mem_we),
+    92                                                     .mem_addr (mem_addr),
+    93                                                     .mem_wdata(mem_wdata),
+    94                                                     .mem_rdata(mem_rdata)
+    95                                                 );
+    96                                               
+    97                                                 // FSM states
+    98                                                 localparam W_IDLE = 3'd0, W_ADDR = 3'd1, W_DATA = 3'd2, W_RESP = 3'd3;
+    99                                                 localparam R_IDLE = 3'd0, R_ADDR = 3'd1, R_WAIT = 3'd2, R_DATA = 3'd3;
+    100                                                reg [2:0] write_state, read_state;
+    101                                              
+    102                                                // The write FSM uses the memory port on every accepted beat of a legal burst.
+    103                                                // A read must not access the memory in that cycle.
+    104             1                     165336       wire write_uses_mem = (write_state == W_DATA) && WVALID && WREADY && write_legal;
+    105                                              
+    106             1                     653309       always @(posedge ACLK or negedge ARESETn) begin
+    107                                                  if (!ARESETn) begin
+    108             1                       2192           AWREADY              <= 1'b1;
+    109             1                       2192           WREADY               <= 1'b0;
+    110             1                       2192           BVALID               <= 1'b0;
+    111             1                       2192           BRESP                <= RESP_OKAY;
+    112             1                       2192           ARREADY              <= 1'b1;
+    113             1                       2192           RVALID               <= 1'b0;
+    114             1                       2192           RRESP                <= RESP_OKAY;
+    115             1                       2192           RDATA                <= {DATA_WIDTH{1'b0}};
+    116             1                       2192           RLAST                <= 1'b0;
+    117                                              
+    118             1                       2192           write_state          <= W_IDLE;
+    119             1                       2192           read_state           <= R_IDLE;
+    120                                              
+    121             1                       2192           mem_en               <= 1'b0;
+    122             1                       2192           mem_we               <= 1'b0;
+    123             1                       2192           mem_addr             <= {MEM_ADDR_WIDTH{1'b0}};
+    124             1                       2192           mem_wdata            <= {DATA_WIDTH{1'b0}};
+    125                                              
+    126             1                       2192           write_addr           <= {ADDR_WIDTH{1'b0}};
+    127             1                       2192           read_addr            <= {ADDR_WIDTH{1'b0}};
+    128             1                       2192           write_burst_len      <= 8'd0;
+    129             1                       2192           read_burst_len       <= 8'd0;
+    130             1                       2192           write_burst_cnt      <= 8'd0;
+    131             1                       2192           read_burst_cnt       <= 8'd0;
+    132             1                       2192           write_size           <= 3'd0;
+    133             1                       2192           read_size            <= 3'd0;
+    134                                              
+    135             1                       2192           write_addr_valid     <= 1'b0;
+    136             1                       2192           write_boundary_cross <= 1'b0;
+    137             1                       2192           read_addr_valid      <= 1'b0;
+    138             1                       2192           read_boundary_cross  <= 1'b0;
+    139                                                  end else begin
+    140             1                     651117           mem_en <= 1'b0;
+    141             1                     651117           mem_we <= 1'b0;
+    142                                              
+    143                                                    // -----------------------------------------------------------------
+    144                                                    // Write FSM: IDLE -> ADDR -> DATA -> RESP
+    145                                                    // -----------------------------------------------------------------
+    146                                                    case (write_state)
+    147                                                      W_IDLE: begin
+    148             1                     405874               AWREADY <= 1'b1;
+    149             1                     405874               WREADY  <= 1'b0;
+    150             1                     405874               BVALID  <= 1'b0;
+    151                                                        if (AWVALID && AWREADY) begin
+    152             1                      23235                 write_addr           <= AWADDR;
+    153             1                      23235                 write_burst_len      <= AWLEN;
+    154             1                      23235                 write_burst_cnt      <= AWLEN;
+    155             1                      23235                 write_size           <= AWSIZE;
+    156                                                          // Decide legality once, from the original start address
+    157             1                      23235                 write_addr_valid     <= (AWADDR >> 2) < MEMORY_DEPTH;
+    158             1                      23235                 write_boundary_cross <= ((AWADDR & 12'hFFF) + (AWLEN << AWSIZE)) > 12'hFFF;
+    159             1                      23235                 AWREADY              <= 1'b0;
+    160             1                      23235                 write_state          <= W_ADDR;
+    161                                                        end
+    162                                                      end
+    163                                              
+    164                                                      W_ADDR: begin
+    165             1                      23235               WREADY      <= 1'b1;
+    166             1                      23235               write_state <= W_DATA;
+    167                                                      end
+    168                                              
+    169                                                      W_DATA: begin
+    170                                                        if (WVALID && WREADY) begin
+    171                                                          if (write_legal) begin
+    172             1                     126467                   mem_en    <= 1'b1;
+    173             1                     126467                   mem_we    <= 1'b1;
+    174             1                     126467                   mem_addr  <= write_addr >> 2;  // byte address -> word index
+    175             1                     126467                   mem_wdata <= WDATA;
+    176                                              `ifdef DUT_DEBUG
+    177                                                            $display("[DUT WRITE] word=%0h data=%08h", write_addr >> 2, WDATA);
+    178                                              `endif
+    179                                                          end
+    180                                                          if (WLAST || write_burst_cnt == 0) begin
+    181             1                      23235                   WREADY      <= 1'b0;
+    182             1                      23235                   BRESP       <= write_legal ? RESP_OKAY : RESP_SLVERR;
+    183             1                      23235                   BVALID      <= 1'b1;
+    184             1                      23235                   write_state <= W_RESP;
+    185                                                          end else begin
+    186             1                     111209                   write_addr      <= write_addr + write_addr_incr;
+    187             1                     111209                   write_burst_cnt <= write_burst_cnt - 1'b1;
+    188                                                          end
+    189                                                        end
+    190                                                      end
+    191                                              
+    192                                                      W_RESP: begin
+    193                                                        if (BREADY && BVALID) begin
+    194             1                      23235                 BVALID      <= 1'b0;
+    195             1                      23235                 BRESP       <= RESP_OKAY;
+    196             1                      23235                 write_state <= W_IDLE;
+    197                                                        end
+    198                                                      end
+    199                                              
+    200             1                    ***0***             default: write_state <= W_IDLE;
+    201                                                    endcase
+    202                                              
+    203                                                    // -----------------------------------------------------------------
+    204                                                    // Read FSM: IDLE -> ADDR -> WAIT -> DATA (-> ADDR for the next beat)
+    205                                                    // R_ADDR issues the memory read for every beat; R_WAIT absorbs the
+    206                                                    // memory's one-cycle read latency.
+    207                                                    // -----------------------------------------------------------------
+    208                                                    case (read_state)
+    209                                                      R_IDLE: begin
+    210             1                     235316               ARREADY <= 1'b1;
+    211             1                     235316               RVALID  <= 1'b0;
+    212             1                     235316               RLAST   <= 1'b0;
+    213                                                        if (ARVALID && ARREADY) begin
+    214             1                      16026                 read_addr           <= ARADDR;
+    215             1                      16026                 read_burst_len      <= ARLEN;
+    216             1                      16026                 read_burst_cnt      <= ARLEN;
+    217             1                      16026                 read_size           <= ARSIZE;
+    218             1                      16026                 read_addr_valid     <= (ARADDR >> 2) < MEMORY_DEPTH;
+    219             1                      16026                 read_boundary_cross <= ((ARADDR & 12'hFFF) + (ARLEN << ARSIZE)) > 12'hFFF;
+    220             1                      16026                 ARREADY             <= 1'b0;
+    221             1                      16026                 read_state          <= R_ADDR;
+    222                                                        end
+    223                                                      end
+    224                                              
+    225                                                      R_ADDR: begin
+    226                                                        if (read_legal) begin
+    227                                                          if (!write_uses_mem) begin  // port free: issue this beat's read
+    228             1                      84473                   mem_en     <= 1'b1;
+    229             1                      84473                   mem_addr   <= read_addr >> 2;
+    230             1                      84473                   read_state <= R_WAIT;
+    231                                                          end  // port busy: retry next cycle
+    232                                                        end else begin
+    233             1                       7827                 read_state <= R_WAIT;  // illegal burst: no memory access
+    234                                                        end
+    235                                                      end
+    236                                              
+    237             1                      92300             R_WAIT: read_state <= R_DATA;
+    238                                              
+    239                                                      R_DATA: begin
+    240             1                     215405               RDATA  <= read_legal ? mem_rdata : {DATA_WIDTH{1'b0}};
+    241             1                     215405               RRESP  <= read_legal ? RESP_OKAY : RESP_SLVERR;
+    242             1                     215405               RVALID <= 1'b1;
+    243             1                     215405               RLAST  <= (read_burst_cnt == 0);
+    244                                                        if (RREADY && RVALID) begin
+    245             1                      92300                 RVALID <= 1'b0;
+    246                                                          if (read_burst_cnt > 0) begin
+    247             1                      76274                   read_addr      <= read_addr + read_addr_incr;
+    248             1                      76274                   read_burst_cnt <= read_burst_cnt - 1'b1;
+    249             1                      76274                   read_state     <= R_ADDR;
+    250                                                          end else begin
+    251             1                      16026                   RLAST      <= 1'b0;
+    252             1                      16026                   read_state <= R_IDLE;
+    253                                                          end
+    254                                                        end
+    255                                                      end
+    256                                              
+    257             1                    ***0***             default: read_state <= R_IDLE;
+
+Branch Coverage:
+    Enabled Coverage            Active      Hits    Misses % Covered
+    ----------------            ------      ----    ------ ---------
+    Branches                        38        36         2     94.73
+
+================================Branch Details================================
+
+Branch Coverage for instance /axi_top/dut
+
+    Line         Item                      Count     Source 
+    ----         ----                      -----     ------ 
+  File RTL/axi4_fixed.v
+------------------------------------IF Branch------------------------------------
+    107                                   653309     Count coming in to IF
+    107             1                       2192         if (!ARESETn) begin
+    139             1                     651117         end else begin
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------CASE Branch------------------------------------
+    146                                   651117     Count coming in to CASE
+    147             1                     405874             W_IDLE: begin
+    164             1                      23235             W_ADDR: begin
+    169             1                     157836             W_DATA: begin
+    192             1                      64172             W_RESP: begin
+    200             1                    ***0***             default: write_state <= W_IDLE;
+Branch totals: 4 hits of 5 branches = 80.00%
+
+------------------------------------IF Branch------------------------------------
+    151                                   405874     Count coming in to IF
+    151             1                      23235               if (AWVALID && AWREADY) begin
+                                          382639     All False Count
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    170                                   157836     Count coming in to IF
+    170             1                     134444               if (WVALID && WREADY) begin
+                                           23392     All False Count
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    171                                   134444     Count coming in to IF
+    171             1                     126467                 if (write_legal) begin
+                                            7977     All False Count
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    180                                   134444     Count coming in to IF
+    180             1                      23235                 if (WLAST || write_burst_cnt == 0) begin
+    185             1                     111209                 end else begin
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    182                                    23235     Count coming in to IF
+    182             1                      21267                   BRESP       <= write_legal ? RESP_OKAY : RESP_SLVERR;
+    182             2                       1968                   BRESP       <= write_legal ? RESP_OKAY : RESP_SLVERR;
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    193                                    64172     Count coming in to IF
+    193             1                      23235               if (BREADY && BVALID) begin
+                                           40937     All False Count
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------CASE Branch------------------------------------
+    208                                   651117     Count coming in to CASE
+    209             1                     235316             R_IDLE: begin
+    225             1                     108096             R_ADDR: begin
+    237             1                      92300             R_WAIT: read_state <= R_DATA;
+    239             1                     215405             R_DATA: begin
+    257             1                    ***0***             default: read_state <= R_IDLE;
+Branch totals: 4 hits of 5 branches = 80.00%
+
+------------------------------------IF Branch------------------------------------
+    213                                   235316     Count coming in to IF
+    213             1                      16026               if (ARVALID && ARREADY) begin
+                                          219290     All False Count
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    226                                   108096     Count coming in to IF
+    226             1                     100269               if (read_legal) begin
+    232             1                       7827               end else begin
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    227                                   100269     Count coming in to IF
+    227             1                      84473                 if (!write_uses_mem) begin  // port free: issue this beat's read
+                                           15796     All False Count
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    240                                   215405     Count coming in to IF
+    240             1                     196824               RDATA  <= read_legal ? mem_rdata : {DATA_WIDTH{1'b0}};
+    240             2                      18581               RDATA  <= read_legal ? mem_rdata : {DATA_WIDTH{1'b0}};
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    241                                   215405     Count coming in to IF
+    241             1                     196824               RRESP  <= read_legal ? RESP_OKAY : RESP_SLVERR;
+    241             2                      18581               RRESP  <= read_legal ? RESP_OKAY : RESP_SLVERR;
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    244                                   215405     Count coming in to IF
+    244             1                      92300               if (RREADY && RVALID) begin
+                                          123105     All False Count
+Branch totals: 2 hits of 2 branches = 100.00%
+
+------------------------------------IF Branch------------------------------------
+    246                                    92300     Count coming in to IF
+    246             1                      76274                 if (read_burst_cnt > 0) begin
+    250             1                      16026                 end else begin
+Branch totals: 2 hits of 2 branches = 100.00%
+
+
+Condition Coverage:
+    Enabled Coverage            Active   Covered    Misses % Covered
+    ----------------            ------      ----    ------ ---------
+    FEC Condition Terms             13         8         5     61.53
+
+================================Condition Details================================
+
+Condition Coverage for instance /axi_top/dut --
+
+  File RTL/axi4_fixed.v
+----------------Focused Condition View-------------------
+Line       151 Item    1  (AWVALID && AWREADY)
+Condition totals: 1 of 2 input terms covered = 50.00%
+
+  Input Term   Covered  Reason for no coverage   Hint
+ -----------  --------  -----------------------  --------------
+     AWVALID         Y
+     AWREADY         N  '_0' not hit             Hit '_0'
+
+     Rows:       Hits  FEC Target            Non-masking condition(s)      
+ ---------  ---------  --------------------  -------------------------     
+  Row   1:          2  AWVALID_0             -                             
+  Row   2:          2  AWVALID_1             AWREADY                       
+  Row   3:    ***0***  AWREADY_0             AWVALID                       
+  Row   4:          2  AWREADY_1             AWVALID                       
+
+----------------Focused Condition View-------------------
+Line       170 Item    1  (WVALID && WREADY)
+Condition totals: 1 of 2 input terms covered = 50.00%
+
+  Input Term   Covered  Reason for no coverage   Hint
+ -----------  --------  -----------------------  --------------
+      WVALID         Y
+      WREADY         N  '_0' not hit             Hit '_0'
+
+     Rows:       Hits  FEC Target            Non-masking condition(s)      
+ ---------  ---------  --------------------  -------------------------     
+  Row   1:          2  WVALID_0              -                             
+  Row   2:          2  WVALID_1              WREADY                        
+  Row   3:    ***0***  WREADY_0              WVALID                        
+  Row   4:          2  WREADY_1              WVALID                        
+
+----------------Focused Condition View-------------------
+Line       180 Item    1  (WLAST || (write_burst_cnt == 0))
+Condition totals: 1 of 2 input terms covered = 50.00%
+
+              Input Term   Covered  Reason for no coverage   Hint
+             -----------  --------  -----------------------  --------------
+                   WLAST         Y
+  (write_burst_cnt == 0)         N  '_1' not hit             Hit '_1'
+
+     Rows:       Hits  FEC Target                Non-masking condition(s)      
+ ---------  ---------  --------------------      -------------------------     
+  Row   1:          2  WLAST_0                   ~(write_burst_cnt == 0)       
+  Row   2:          2  WLAST_1                   -                             
+  Row   3:          2  (write_burst_cnt == 0)_0  ~WLAST                        
+  Row   4:    ***0***  (write_burst_cnt == 0)_1  ~WLAST                        
+
+----------------Focused Condition View-------------------
+Line       193 Item    1  (BREADY && BVALID)
+Condition totals: 1 of 2 input terms covered = 50.00%
+
+  Input Term   Covered  Reason for no coverage   Hint
+ -----------  --------  -----------------------  --------------
+      BREADY         Y
+      BVALID         N  '_0' not hit             Hit '_0'
+
+     Rows:       Hits  FEC Target            Non-masking condition(s)      
+ ---------  ---------  --------------------  -------------------------     
+  Row   1:          2  BREADY_0              -                             
+  Row   2:          2  BREADY_1              BVALID                        
+  Row   3:    ***0***  BVALID_0              BREADY                        
+  Row   4:          2  BVALID_1              BREADY                        
+
+----------------Focused Condition View-------------------
+Line       213 Item    1  (ARVALID && ARREADY)
+Condition totals: 1 of 2 input terms covered = 50.00%
+
+  Input Term   Covered  Reason for no coverage   Hint
+ -----------  --------  -----------------------  --------------
+     ARVALID         Y
+     ARREADY         N  '_0' not hit             Hit '_0'
+
+     Rows:       Hits  FEC Target            Non-masking condition(s)      
+ ---------  ---------  --------------------  -------------------------     
+  Row   1:          2  ARVALID_0             -                             
+  Row   2:          2  ARVALID_1             ARREADY                       
+  Row   3:    ***0***  ARREADY_0             ARVALID                       
+  Row   4:          2  ARREADY_1             ARVALID                       
+
+----------------Focused Condition View-------------------
+Line       244 Item    1  (RREADY && RVALID)
+Condition totals: 2 of 2 input terms covered = 100.00%
+
+----------------Focused Condition View-------------------
+Line       246 Item    1  (read_burst_cnt > 0)
+Condition totals: 1 of 1 input term covered = 100.00%
+
+
+Expression Coverage:
+    Enabled Coverage            Active   Covered    Misses % Covered
+    ----------------            ------      ----    ------ ---------
+    FEC Expression Terms            13        12         1     92.30
+
+================================Expression Details================================
+
+Expression Coverage for instance /axi_top/dut --
+
+  File RTL/axi4_fixed.v
+----------------Focused Expression View-----------------
+Line       80 Item    1  (write_addr_valid && ~write_boundary_cross)
+Expression totals: 2 of 2 input terms covered = 100.00%
+
+----------------Focused Expression View-----------------
+Line       81 Item    1  (read_addr_valid && ~read_boundary_cross)
+Expression totals: 2 of 2 input terms covered = 100.00%
+
+----------------Focused Expression View-----------------
+Line       104 Item    1  ((((write_state == 2) && WVALID) && WREADY) && write_legal)
+Expression totals: 3 of 4 input terms covered = 75.00%
+
+          Input Term   Covered  Reason for no coverage   Hint
+         -----------  --------  -----------------------  --------------
+  (write_state == 2)         Y
+              WVALID         Y
+              WREADY         N  '_0' not hit             Hit '_0'
+         write_legal         Y
+
+     Rows:       Hits  FEC Target            Non-masking condition(s)      
+ ---------  ---------  --------------------  -------------------------     
+  Row   1:          2  (write_state == 2)_0  -                             
+  Row   2:          2  (write_state == 2)_1  (write_legal && WREADY && WVALID)
+  Row   3:          2  WVALID_0              (write_state == 2)            
+  Row   4:          2  WVALID_1              (write_legal && WREADY && (write_state == 2))
+  Row   5:    ***0***  WREADY_0              ((write_state == 2) && WVALID)
+  Row   6:          2  WREADY_1              (write_legal && ((write_state == 2) && WVALID))
+  Row   7:          2  write_legal_0         (((write_state == 2) && WVALID) && WREADY)
+  Row   8:          2  write_legal_1         (((write_state == 2) && WVALID) && WREADY)
+
+----------------Focused Expression View-----------------
+Line       157 Item    1  ((AWADDR >> 2) < 1024)
+Expression totals: 1 of 1 input term covered = 100.00%
+
+----------------Focused Expression View-----------------
+Line       158 Item    1  (((AWADDR & 4095) + (AWLEN << AWSIZE)) > 4095)
+Expression totals: 1 of 1 input term covered = 100.00%
+
+----------------Focused Expression View-----------------
+Line       218 Item    1  ((ARADDR >> 2) < 1024)
+Expression totals: 1 of 1 input term covered = 100.00%
+
+----------------Focused Expression View-----------------
+Line       219 Item    1  (((ARADDR & 4095) + (ARLEN << ARSIZE)) > 4095)
+Expression totals: 1 of 1 input term covered = 100.00%
+
+----------------Focused Expression View-----------------
+Line       243 Item    1  (read_burst_cnt == 0)
+Expression totals: 1 of 1 input term covered = 100.00%
+
+
+FSM Coverage:
+    Enabled Coverage            Active      Hits    Misses % Covered
+    ----------------            ------      ----    ------ ---------
+    FSMs                                                       84.61
+        States                       8         8         0    100.00
+        Transitions                 13         9         4     69.23
+
+================================FSM Details================================
+
+FSM Coverage for instance /axi_top/dut --
+
+FSM_ID: write_state
+    Current State Object : write_state
+    ----------------------
+    State Value MapInfo :
+    ---------------------
+Line          State Name               Value
+----          ----------               -----
+ 147              W_IDLE                   0
+ 164              W_ADDR                   1
+ 169              W_DATA                   2
+ 192              W_RESP                   3
+    Covered States :
+    ----------------
+                   State           Hit_count
+                   -----           ---------
+                  W_IDLE               25427
+                  W_ADDR               23235
+                  W_DATA               23235
+                  W_RESP               23235
+    Covered Transitions :
+    ---------------------
+Line            Trans_ID           Hit_count          Transition          
+----            --------           ---------          ----------          
+ 160                   0               23235          W_IDLE -> W_ADDR    
+ 166                   1               23235          W_ADDR -> W_DATA    
+ 184                   3               23235          W_DATA -> W_RESP    
+ 196                   5               23235          W_RESP -> W_IDLE    
+    Uncovered Transitions :
+    -----------------------
+Line            Trans_ID          Transition          
+----            --------          ----------          
+ 118                   2          W_ADDR -> W_IDLE    
+ 118                   4          W_DATA -> W_IDLE    
+
+
+    Summary                     Active      Hits    Misses % Covered
+    -------                     ------      ----    ------ ---------
+        States                       4         4         0    100.00
+        Transitions                  6         4         2     66.66
+FSM_ID: read_state
+    Current State Object : read_state
+    ----------------------
+    State Value MapInfo :
+    ---------------------
+Line          State Name               Value
+----          ----------               -----
+ 209              R_IDLE                   0
+ 225              R_ADDR                   1
+ 237              R_WAIT                   2
+ 239              R_DATA                   3
+    Covered States :
+    ----------------
+                   State           Hit_count
+                   -----           ---------
+                  R_IDLE               18218
+                  R_ADDR               92300
+                  R_WAIT               92300
+                  R_DATA               92300
+    Covered Transitions :
+    ---------------------
+Line            Trans_ID           Hit_count          Transition          
+----            --------           ---------          ----------          
+ 221                   0               16026          R_IDLE -> R_ADDR    
+ 233                   1               92300          R_ADDR -> R_WAIT    
+ 237                   3               92300          R_WAIT -> R_DATA    
+ 252                   5               16026          R_DATA -> R_IDLE    
+ 249                   6               76274          R_DATA -> R_ADDR    
+    Uncovered Transitions :
+    -----------------------
+Line            Trans_ID          Transition          
+----            --------          ----------          
+ 119                   2          R_ADDR -> R_IDLE    
+ 119                   4          R_WAIT -> R_IDLE    
+
+
+    Summary                     Active      Hits    Misses % Covered
+    -------                     ------      ----    ------ ---------
+        States                       4         4         0    100.00
+        Transitions                  7         5         2     71.42
+Toggle Coverage:
+    Enabled Coverage            Active      Hits    Misses % Covered
+    ----------------            ------      ----    ------ ---------
+    Toggle Bins                    654       554       100     84.70
+
+================================Toggle Details================================
+
+Toggle Coverage for instance /axi_top/dut --
+
+                                              Node      1H->0L      0L->1H  "Coverage"
+                                              ---------------------------------------
+                                         ARADDR[0]           0           0        0.00 
+                                         ARADDR[1]           0           0        0.00 
+                                         ARSIZE[0]           0           0        0.00 
+                                         ARSIZE[1]           0           0        0.00 
+                                         ARSIZE[2]           0           0        0.00 
+                                         AWADDR[0]           0           0        0.00 
+                                         AWADDR[1]           0           0        0.00 
+                                         AWSIZE[0]           0           0        0.00 
+                                         AWSIZE[1]           0           0        0.00 
+                                         AWSIZE[2]           0           0        0.00 
+                                          BRESP[0]           0           0        0.00 
+                                          RRESP[0]           0           0        0.00 
+                                      read_addr[0]           0           0        0.00 
+                                      read_addr[1]           0           0        0.00 
+                                 read_addr_incr[1]           0           0        0.00 
+                                 read_addr_incr[3]           0           0        0.00 
+                                 read_addr_incr[4]           0           0        0.00 
+                                 read_addr_incr[5]           0           0        0.00 
+                                 read_addr_incr[6]           0           0        0.00 
+                                 read_addr_incr[7]           0           0        0.00 
+                                 read_addr_incr[8]           0           0        0.00 
+                                 read_addr_incr[9]           0           0        0.00 
+                                read_addr_incr[10]           0           0        0.00 
+                                read_addr_incr[11]           0           0        0.00 
+                                read_addr_incr[12]           0           0        0.00 
+                                read_addr_incr[13]           0           0        0.00 
+                                read_addr_incr[14]           0           0        0.00 
+                                read_addr_incr[15]           0           0        0.00 
+                                      read_size[0]           0           0        0.00 
+                                      read_size[2]           0           0        0.00 
+                                     read_state[2]           0           0        0.00 
+                                     write_addr[0]           0           0        0.00 
+                                     write_addr[1]           0           0        0.00 
+                                write_addr_incr[1]           0           0        0.00 
+                                write_addr_incr[3]           0           0        0.00 
+                                write_addr_incr[4]           0           0        0.00 
+                                write_addr_incr[5]           0           0        0.00 
+                                write_addr_incr[6]           0           0        0.00 
+                                write_addr_incr[7]           0           0        0.00 
+                                write_addr_incr[8]           0           0        0.00 
+                                write_addr_incr[9]           0           0        0.00 
+                               write_addr_incr[10]           0           0        0.00 
+                               write_addr_incr[11]           0           0        0.00 
+                               write_addr_incr[12]           0           0        0.00 
+                               write_addr_incr[13]           0           0        0.00 
+                               write_addr_incr[14]           0           0        0.00 
+                               write_addr_incr[15]           0           0        0.00 
+                                     write_size[0]           0           0        0.00 
+                                     write_size[2]           0           0        0.00 
+                                    write_state[2]           0           0        0.00 
+
+Total Node Count     =        327 
+Toggled Node Count   =        277 
+Untoggled Node Count =         50 
+
+Toggle Coverage      =      84.70% (554 of 654 bins)
+
+
+Total Coverage By Instance (filtered view): 85.94%
+
+End time: 02:00:45 on Dec 31,2026, Elapsed time: 0:00:00
+Errors: 0, Warnings: 0

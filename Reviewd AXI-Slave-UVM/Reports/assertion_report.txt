@@ -1,0 +1,89 @@
+QuestaSim-64 vcover 10.7c Coverage Utility 2018.08 Aug 18 2018
+Start time: 02:00:44 on Dec 31,2026
+vcover report -details -assert -directive cov.ucdb 
+
+DIRECTIVE COVERAGE:
+---------------------------------------------------------------------------------------------
+Name                                     Design Design   Lang File(Line)      Count Status    
+                                         Unit   UnitType                                      
+---------------------------------------------------------------------------------------------
+/axi_top/u_axi4_sva/c_aw_ar_same_cycle   axi4_slave_sva Verilog  SVA  Assertions/axi4_slave_sva.sv(318)
+                                                                               4826 Covered   
+/axi_top/u_axi4_sva/c_w_r_same_cycle     axi4_slave_sva Verilog  SVA  Assertions/axi4_slave_sva.sv(322)
+                                                                               4733 Covered   
+
+TOTAL DIRECTIVE COVERAGE: 100.00%  COVERS: 2
+
+ASSERTION RESULTS:
+--------------------------------------------------------------------
+Name                 File(Line)                   Failure      Pass 
+                                                  Count        Count
+--------------------------------------------------------------------
+/axi_top/u_axi4_sva/a_reset_outputs
+                     Assertions/axi4_slave_sva.sv(57)
+                                                        0          2
+/axi_top/u_axi4_sva/a_no_x_on_handshake_signals
+                     Assertions/axi4_slave_sva.sv(70)
+                                                        0          2
+/axi_top/u_axi4_sva/a_awvalid_stable
+                     Assertions/axi4_slave_sva.sv(82)
+                                                        0          0
+/axi_top/u_axi4_sva/a_awaddr_stable
+                     Assertions/axi4_slave_sva.sv(96)
+                                                        0          0
+/axi_top/u_axi4_sva/a_aw_aligned
+                     Assertions/axi4_slave_sva.sv(104)
+                                                        0          2
+/axi_top/u_axi4_sva/a_aw_size_fixed
+                     Assertions/axi4_slave_sva.sv(112)
+                                                        0          2
+/axi_top/u_axi4_sva/a_wvalid_stable
+                     Assertions/axi4_slave_sva.sv(123)
+                                                        0          2
+/axi_top/u_axi4_sva/a_wdata_stable
+                     Assertions/axi4_slave_sva.sv(134)
+                                                        0          2
+/axi_top/u_axi4_sva/a_wlast_correct
+                     Assertions/axi4_slave_sva.sv(159)
+                                                        0          2
+/axi_top/u_axi4_sva/a_bvalid_stable
+                     Assertions/axi4_slave_sva.sv(170)
+                                                        0          2
+/axi_top/u_axi4_sva/a_bresp_legal
+                     Assertions/axi4_slave_sva.sv(177)
+                                                        0          2
+/axi_top/u_axi4_sva/a_bvalid_ordering
+                     Assertions/axi4_slave_sva.sv(193)
+                                                        0          2
+/axi_top/u_axi4_sva/a_arvalid_stable
+                     Assertions/axi4_slave_sva.sv(204)
+                                                        0          0
+/axi_top/u_axi4_sva/a_araddr_stable
+                     Assertions/axi4_slave_sva.sv(217)
+                                                        0          0
+/axi_top/u_axi4_sva/a_ar_aligned
+                     Assertions/axi4_slave_sva.sv(224)
+                                                        0          2
+/axi_top/u_axi4_sva/a_ar_size_fixed
+                     Assertions/axi4_slave_sva.sv(231)
+                                                        0          2
+/axi_top/u_axi4_sva/a_rvalid_stable
+                     Assertions/axi4_slave_sva.sv(242)
+                                                        0          2
+/axi_top/u_axi4_sva/a_rdata_stable
+                     Assertions/axi4_slave_sva.sv(255)
+                                                        0          2
+/axi_top/u_axi4_sva/a_rresp_legal
+                     Assertions/axi4_slave_sva.sv(262)
+                                                        0          2
+/axi_top/u_axi4_sva/a_rlast_correct
+                     Assertions/axi4_slave_sva.sv(286)
+                                                        0          2
+/axi_top/u_axi4_sva/a_rvalid_ordering
+                     Assertions/axi4_slave_sva.sv(301)
+                                                        0          2
+/axi_top/u_axi4_sva/a_rdata_zero_on_slverr
+                     Assertions/axi4_slave_sva.sv(309)
+                                                        0          2
+End time: 02:00:44 on Dec 31,2026, Elapsed time: 0:00:00
+Errors: 0, Warnings: 0

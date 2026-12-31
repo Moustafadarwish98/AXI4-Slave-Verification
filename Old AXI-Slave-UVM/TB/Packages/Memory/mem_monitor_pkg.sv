@@ -10,15 +10,15 @@ package mem_monitor_pkg;
   class mem_monitor extends uvm_monitor;
     `uvm_component_utils(mem_monitor)
 
-    virtual mem_if.MON        mon_if;
-    common_config             m_cfg;
+    virtual mem_if.MON                                        mon_if;
+    common_config                                             m_cfg;
 
-    uvm_analysis_port #(mem_transaction) mon_ap;
+    uvm_analysis_port #(mem_transaction)                      mon_ap;
 
     // One-beat pipeline for a read command awaiting its registered data.
-    bit      read_pending;
-    bit   [MEM_ADDR_WIDTH-1:0] read_pending_addr;
-  
+    bit                                                       read_pending;
+    bit                                  [MEM_ADDR_WIDTH-1:0] read_pending_addr;
+
     function new(string name = "mem_monitor", uvm_component parent);
       super.new(name, parent);
       mon_ap = new("mon_ap", this);
