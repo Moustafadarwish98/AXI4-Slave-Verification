@@ -109,7 +109,7 @@ that review and why.
 ## Repository structure
 
 ```
-RTL/                 axi4_fixed.v (slave), axi_memory.v
+RTL/                 axi4_fixed.v (slave), axi_memory.v, axi_buggy.v
 Interfaces/       axi_interface.sv, mem_if.sv
 Packages/         parameters_pkg.sv
 Packages/AXI/     transaction, sequences, driver(s), monitor, agent, config,
