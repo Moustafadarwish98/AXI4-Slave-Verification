@@ -108,6 +108,7 @@ this log records the changes.
 | 8.1 | `axi_coverage_pkg.sv` | Every coverpoint sampled on every burst: reads "covered" BRESP=OKAY and writes "covered" RLAST=0 from constructor defaults | `iff (trans.op == WRITE)` / `iff (trans.op == READ)` on direction-specific coverpoints; `cp_rlast` removed | Coverage no longer counts values the DUT never produced |
 | 8.2 | `axi_coverage_pkg.sv` | Size and alignment coverpoints forced to 100% by the constraints; operation x length crosses repeating the length coverpoints | Removed; length x response crosses kept | Coverage measures the DUT, not the constraints |
 | 8.3 | `axi_coverage_pkg.sv`, `mem_coverage_pkg.sv` | Analysis FIFO and `run_phase` loop to sample; report in `extract_phase` | `uvm_subscriber`: `write()` stores the transaction and samples; `report_phase` | Simpler, same result |
+| 8.4 | `axi_coverage_pkg.sv` | The SLVERR bin was full as soon as any illegal burst happened, whatever the reason; no bin for a legal burst ending on the last word (the corner behind bug 3) | `cp_illegal_kind` (out of range, crosses 4 KB) and `cp_ends_at_last_word`, each crossed with the operation | Each reason for SLVERR and the memory's last word are now shown to be exercised for writes and for reads |
 
 ## 9. Assertions (`axi4_slave_sva.sv`)
 
